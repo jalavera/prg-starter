@@ -1,0 +1,50 @@
+PRG Starter per a VICE i Z64K (v0.40)
+
+Requisits: Python 3 amb tkinter (Windows, macOS i Linux).
+Executar:  python3 prg_starter.py
+
+Primer us: el programa busca xvic i x64sc al sistema i desa les rutes trobades.
+Si no les troba, prem Setup i usa Cerca... (navegador de carpetes) o Busca.
+Les rutes es guarden i no cal tornar-les a indicar. Java i z64k.jar cal indicar-los a Setup.jar.
+Obrir un fitxer mostra adreca de carrega, mida i memoria necessaria.
+Executa amb VICE (xvic per a VIC-20, x64sc per a C64) o amb Z64K.
+
+Notes:
+- Les opcions de VICE (-memory 3k, -memory 8k, -memory 5) s'han de verificar a la versio de VICE que facis servir: xvic -help. Segons 'xvic -help', -memory accepta els blocs 0/1/2/3/5 o les adreces 04/20/40/60/a0.
+- Z64K: segons la seva documentacio, els D64/D71/G64 es carreguen amb -8 i els CRT amb -cartcrt. No te opcio d'autostart, aixi que els PRG i T64 s'han d'executar amb VICE.
+- La documentacio de Z64K que he pogut llegir es un resum; confirma les opcions amb el programa.
+- Al Mac, les rutes per defecte apunten a l'app de VICE a /Applications/VICE. Canvia-les si la teva instal.lacio es diferent.
+- Els D64 i similars fan servir xvic per defecte; si es un disc de C64, obre el fitxer amb x64sc.
+
+- Els PRG de $A000 de 8 K (com Sargon) s'adjunten com a cartutxera amb -cartA, sense RUN. Es passa el fitxer tal qual, amb la capcalera de 2 bytes (prova de v0.7).
+
+- v0.10: si el primer PRG del .d64 es carrega a $A000 (com Alien), el programa obre VICE amb -memory 5, carrega el fitxer amb LOAD"*",8,1 i executa SYS 40960 automaticament. Els altres discos s'executen com abans (autostart).
+- v0.11: el PRG de $A000 dins d'un .d64 s'extreu i s'adjunta com a cartutx (-cartA), igual que Sargon. Ja no s'usen -keybuf ni -autostart per a aquests discos, perque l'autostart executava RUN i el teclat escrivia malament.
+- v0.12: un .t64 amb el primer fitxer a $A000 s'adjunta com a cartutx (-cartA), com als .d64. Els altres .t64 s'executen amb -autostart. Els .tap encara van per -autostart (no es poden extreure sense descodificar el senyal de cinta).
+- v0.13/0.14: els .tap s'obren amb -tapeimage i -memory 5, i escriu LOAD"",1,1 automaticament. Després cal fer el soft-reset a mà (Machine → Soft reset); el programa avisa amb una finestra. Suposa un programa de $A000 (com l'Alien del tap).
+- v0.16: nova ruta a Setup per a DIMConsole (Disc Image Manager). Es busca sola com xvic i x64sc. La conversio de .tap encara no esta feta: cal la sintaxi de DIMConsole.
+- v0.17: les cintes .tap es converteixen a .d64 amb DIMConsole (convert ... --machine vic20 --force) i despres s'apliquen les regles dels discs: un PRG a $A000 s'adjunta com a cartutx. Cal la ruta de DIMConsole a Setup. Pendent: la finestra per triar entre diversos PRG del disc, i el filtrat de BASIC/esborrats.
+- v0.18: llancadors d'un clic: "PRG Starter (Mac).command" (doble clic; busca python3.13 amb tkinter), "PRG Starter (Windows).bat" i "PRG Starter (Linux).sh". Cal tenir-los a la mateixa carpeta que prg_starter.py.
+- v0.19: per a .d64, .t64 i .tap: es llisten els programes funcionals (sense BASIC ni fitxers esborrats). Si n'hi ha mes d'un, surt una finestra per triar-ne un (doble clic o Executa). Un PRG triat a $A000 s'adjunta com a cartutx; la resta s'executa amb el nom de VICE (imatge:NOM). Les cintes .tap es converteixen amb DIMConsole.
+- v0.20: els programes d'una imatge trien la memoria segons l'adreca de carrega (3K, 8K, bloc 5 o sense expansio) amb -memory. Els programes de C64 (carrega a $0801) no es llisten.
+- v0.21: el botó "Memòria..." obre la llista de programes d'un .d64, .t64 o .tap encara que n'hi hagi un de sol. Pots triar la memòria (Automàtica, Sense expansió, 3 K, 8 K, Bloc 5) i marcar "Recorda" perquè es desi per a aquell programa (config.json, clau memoria).
+- v0.22: els programes BASIC de VIC-20 tambe es llisten i es poden executar (VICE els carrega i els executa amb RUN), amb la memoria que els correspon. Els programes de C64 (carrega a $0801) no es llisten.
+- v0.23: selector de maquina a la finestra principal (Automatica, VIC-20, C64, C16/Plus4, PET). Executa l'emulador de la serie VICE corresponent (xvic, x64sc, xplus4, xpet). Els programes de C64 (carrega a $0801) tambe es llisten. A la llista de programes de la imatge es pot triar la maquina i recordar-la per a cada programa. Per a cintes .tap, la maquina de la finestra principal decideix com es converteix (DIMConsole: VIC-20, C64 o C16); PET no es converteix.
+- Pendent de provar: xplus4 i xpet al Mac (noms de les rutes i els models), i si DIMConsole converteix cintes de C16.
+- v0.24: el botó Executa de la llista de programes ja funciona encara que no hi hagi cap programa seleccionat (en tria el primer), i mostra l'error si n'hi ha.
+- v0.25: la memoria automatica ara mira on acaba el programa, no nomes on comenca (un BASIC a $1201 que arriba a $2633 necessita 8 K). Noves opcions de memoria: 16 K, 24 K i completa (all). Bloc 5 es per a programes a $A000 o superior.
+- v0.26: el primer programa d'una imatge es carrega sense nom (VICE el troba sol), perque els noms de disc amb lletres no ASCII fallaven ("FILE NOT FOUND"). Els altres programes continuen usant el nom.
+- v0.27: la llista de programes mostra la maquina i la memoria desades per a cada programa en obrir-la o en canviar de seleccio.
+- v0.28: si un programa no te res desat, la llista proposa la maquina mes probable i la memoria que necessita (no "Automatica"). Si ho canvies i marques "Recorda", es desa.
+- v0.29: la llista de programes ja no ofereix "Automatica": es mostra sempre la maquina i la memoria concretes (les mes probables). Els desplegables son menus de sistema, que s'actualitzen d'un cop.
+- v0.30: les opcions de memoria de VIC-20 mostren el rang d'adreces (inicial-final), p. ex. 8 K  $2000–$3FFF.
+- v0.31: suport de Z64K eliminat. El programa nomes executa amb VICE (xvic, x64sc, xplus4, xpet). Setup ja no te Java ni z64k.jar.
+- v0.32: finestra "Ordre..." amb l'ordre d'execucio completa de VICE per al fitxer obert, i "Mostra l'ordre" a la llista de programes (amb la maquina i la memoria triades), amb boto Copia.
+- v0.33: la finestra de l'ordre d'execucio pren el control, aixi que els botons Copia i Tanca funcionen (abans la finestra de programes els bloquejava).
+- v0.34: totes les opcions de memoria de VIC-20 mostren el nom, els blocs i el rang d'adreces (p. ex. 8 K · bloc 1 · $2000–$3FFF).
+- v0.35: l'etiqueta del bloc 5 diu "8 K · bloc 5 · $A000–$BFFF".
+- v0.36: a la llista de memoria, el bloc 5 va abans que la completa.
+- v0.37: en obrir un .d64, .t64 o .tap amb mes d'un programa usable, surt la llista de programes de seguida (no cal prémer Executa a la finestra principal).
+- v0.38: en obrir un .d64, .t64 o .tap amb un sol programa, la llista s'obre i l'emulador s'executa directament. Amb mes d'un programa, la llista s'obre i espera la tria.
+- v0.39: els PRG s'executen en obrir-los i mostren la llista (maquina i memoria, Executa, Mostra l'ordre), com les imatges. La llista i la finestra de l'ordre ja no bloquegen la resta de finestres: es pot fer clic fora.
+- v0.40: correccio d'arrencada: el boto "Ordre..." cridava un metode que faltava i el programa no obria (AttributeError) a Mac.
