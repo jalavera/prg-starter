@@ -1,14 +1,22 @@
 """PRG Starter per a VICE: detecta el fitxer i construeix l'ordre d'execucio.
 Sense interficie: es pot provar sense pantalla."""
-import os, json, shlex, platform, struct, subprocess
+import os, re, json, shlex, platform, struct, subprocess
+from i18n import t
 
 EXT_TYPES = {'.prg': 'prg', '.t64': 't64', '.d64': 'd64', '.d71': 'd71', '.d81': 'd81',
              '.g64': 'g64', '.crt': 'crt', '.tap': 'tap', '.p00': 'p00', '.bin': 'bin'}
 
+SOUND_RE = re.compile(r'\.(wav|flac)(\.xz)?$', re.I)
+
+def sound_type(path):
+    """'wav' o 'flac' si es una cinta en so (tambe .wav.xz i .flac.xz), si no None."""
+    m = SOUND_RE.search(os.path.basename(path))
+    return m.group(1).lower() if m else None
+
 def analyse(path):
     """Retorna un dict amb el tipus, l'adreca de carrega, la mida i la maquina suggerida."""
     ext = os.path.splitext(path)[1].lower()
-    info = {'file': os.path.basename(path), 'type': EXT_TYPES.get(ext, 'desconegut'),
+    info = {'file': os.path.basename(path), 'type': sound_type(path) or EXT_TYPES.get(ext, 'desconegut'),
             'size': os.path.getsize(path), 'load': None, 'machine': None, 'memory': None,
             'note': ''}
     if info['type'] == 'prg':
@@ -20,25 +28,25 @@ def analyse(path):
             body = info['size'] - 2
             info['end'] = (load + body) & 0xFFFF
             info['machine'], info['memory'], info['note'] = guess_vic_or_c64(load, body)
-    elif info['type'] in ('d64', 'd71', 'd81', 'g64', 't64', 'tap', 'crt'):
+    elif info['type'] in ('d64', 'd71', 'd81', 'g64', 't64', 'tap', 'crt', 'wav', 'flac'):
         info['machine'] = 'auto'
     return info
 
 def guess_vic_or_c64(load, body):
     """Adreca de carrega -> maquina i memoria necessaria (VIC-20 o C64)."""
     if load == 0x0801:
-        return 'c64', None, 'Programa de C64'
+        return 'c64', None, t('g_c64')
     if load == 0xA000 and body == 8192:
-        return 'vic20', 'block5', 'Cartutxera de VIC-20 a $A000 (8 K)'
+        return 'vic20', 'block5', t('g_cart')
     if load >= 0xA000:
-        return 'vic20', 'block5', 'Carrega a $A000 o superior: cal bloc 5'
+        return 'vic20', 'block5', t('g_block5')
     if 0x2000 <= load < 0x4000:
-        return 'vic20', '8k', 'Carrega a 8 K de memoria d\'expansio'
+        return 'vic20', '8k', t('g_8k')
     if 0x0400 <= load < 0x1000:
-        return 'vic20', '3k', 'Carrega per sota de $1000: cal expansio de 3 K'
+        return 'vic20', '3k', t('g_3k')
     if 0x1000 <= load < 0x2000:
-        return 'vic20', 'none', 'VIC-20 sense expansio'
-    return 'vic20', None, 'Adreca desconeguda'
+        return 'vic20', 'none', t('g_none')
+    return 'vic20', None, t('g_unknown')
 
 def _vice_path(name):
     system = platform.system()
@@ -49,8 +57,11 @@ def _vice_path(name):
     return name
 
 EMU_KEYS = {'vic20': 'vice_vic20', 'c64': 'vice_c64', 'plus4': 'vice_plus4', 'pet': 'vice_pet'}
-MACHINE_CHOICES = [('auto', 'Automàtica'), ('vic20', 'VIC-20'), ('c64', 'C64'),
+MACHINE_CHOICES = [('auto', t('machine_auto')), ('vic20', 'VIC-20'), ('c64', 'C64'),
                    ('plus4', 'C16 / Plus/4'), ('pet', 'PET')]
+
+EMULATORS = [('vice', 'VICE'), ('z64k', 'Z64K')]
+Z64K_MACHINES = ('vic20', 'c64')   # Z64K no fa C16/Plus4 ni PET
 
 def auto_machine(load):
     return 'c64' if load == 0x0801 else 'vic20'
@@ -66,9 +77,12 @@ def default_config():
     else:
         vice = 'xvic'
         vice_c64 = 'x64sc'
+    z64k = {'Darwin': '/Applications/Z64K/Z64K.jar', 'Windows': r'C:\Program Files\Z64K\Z64K.jar'}.get(system, '')
     return {'vice_vic20': vice, 'vice_c64': vice_c64,
             'vice_plus4': _vice_path('xplus4'), 'vice_pet': _vice_path('xpet'),
-            'dimconsole': '',
+            'dimconsole': '', 'java': 'java', 'z64k_jar': z64k,
+            'z64k_reset_tecla': 'r', 'z64k_reset_espera': 5, 'z64k_reset_modificador': 'option',
+            'emulador_defecte': 'vice', 'emulador': {},
             }
 
 def load_config(path):
@@ -161,13 +175,18 @@ def build_vice(cfg, info, path):
     else:
         exe = cfg['vice_vic20']
         extra = []
-        mem = info.get('memory')
-        if mem == 'block5':
-            extra = ['-memory', '5']
-        elif mem == '3k':
-            extra = ['-memory', '3k']
-        elif mem == '8k':
-            extra = ['-memory', '8k']
+        if info.get('type') == 'prg' and info.get('load') is not None:
+            # Memoria calculada per la mida i l'adreca (mateixa logica que la llista de programes)
+            mem = required_memory(info['load'], info['size'] - 2)
+            extra = MEM_ARGS[mem]
+        else:
+            mem = info.get('memory')
+            if mem == 'block5':
+                extra = ['-memory', '5']
+            elif mem == '3k':
+                extra = ['-memory', '3k']
+            elif mem == '8k':
+                extra = ['-memory', '8k']
     if info.get('type') == 'tap' and machine == 'vic20':
         # Cinta: DIMConsole la converteix a .d64 i es segueix el mateix flux que un disc
         d64 = convert_tap(cfg, path, 'vic20')
@@ -193,6 +212,10 @@ def build_vice(cfg, info, path):
     return [exe] + extra + ['-autostart', path]
 
 def build(cfg, info, path, emulator='vice'):
+    """Ordre per al fitxer obert. Z64K nomes fa VIC-20: per a la resta es fa servir VICE."""
+    if (emulator == 'z64k' and info.get('type') == 'prg' and info.get('load') is not None
+            and info.get('machine') in (None,) + Z64K_MACHINES):
+        return z64k_cmd(cfg, path, info.get('machine') or 'vic20', 'auto', info['load'], info['size'] - 2)
     return build_vice(cfg, info, path)
 
 def search_roots():
@@ -226,8 +249,10 @@ def find_program(names, roots=None, max_depth=7):
                 continue
             for fn in filenames:
                 stem, ext = os.path.splitext(fn)
-                if stem.lower() in [n.lower() for n in names] and (ext.lower() in ('.exe', '') or fn.lower() in [n.lower() for n in names]):
-                    full = os.path.join(dirpath, fn)
+                full = os.path.join(dirpath, fn)
+                if fn.lower() in [n.lower() for n in names]:
+                    return full
+                if stem.lower() in [n.lower() for n in names] and ext.lower() in ('.exe', ''):
                     if os.access(full, os.X_OK) or fn.lower().endswith('.exe'):
                         return full
     return None
@@ -236,7 +261,8 @@ def autodetect(cfg):
     """Omple les rutes que falten. Retorna la llista de les que ha trobat."""
     found = []
     for key, names in [('vice_vic20', ['xvic']), ('vice_c64', ['x64sc', 'x64']), ('vice_plus4', ['xplus4']),
-                       ('vice_pet', ['xpet']), ('dimconsole', ['DIMConsole', 'dimconsole'])]:
+                       ('vice_pet', ['xpet']), ('dimconsole', ['DIMConsole', 'dimconsole']),
+                       ('java', ['java']), ('z64k_jar', ['Z64K.jar'])]:
         if not os.path.isfile(cfg.get(key, '') or ''):
             hit = find_program(names)
             if hit:
@@ -298,12 +324,32 @@ def t64_programs(path):
 BASIC_STARTS = (0x0401, 0x0801, 0x1001, 0x1201, 0x1C01)
 
 def looks_basic(prg):
-    """Un programa BASIC comença amb un enllac de linia que apunta dins del mateix fitxer."""
-    if len(prg) < 4:
+    """Un programa BASIC es una cadena de linies: cada enllac apunta a la seguent linia, els numeros
+    de linia pugen, cada linia acaba en 0 i la cadena acaba amb un enllac 0. Aixi un codi maquina
+    que casualment comenci amb un valor semblant no es confon amb BASIC."""
+    if len(prg) < 6:
         return False
     load = prg[0] | (prg[1] << 8)
-    link = prg[2] | (prg[3] << 8)
-    return load in BASIC_STARTS and load < link <= load + len(prg)
+    if load not in BASIC_STARTS:
+        return False
+    pos, prev, lines = 2, -1, 0
+    while True:
+        if pos + 2 > len(prg):
+            return False
+        link = prg[pos] | (prg[pos + 1] << 8)
+        if link == 0:
+            return lines > 0
+        if pos + 4 > len(prg):
+            return False
+        num = prg[pos + 2] | (prg[pos + 3] << 8)
+        if num <= prev:
+            return False
+        nxt = link - load + 2          # desplacament dins el .prg de la seguent linia
+        if nxt <= pos or nxt > len(prg):
+            return False
+        if 0 not in prg[pos + 4:nxt]:  # la linia ha d'acabar en 0
+            return False
+        prev, lines, pos = num, lines + 1, nxt
 
 def functional(progs):
     """Deixa tots els programes no buits, BASIC inclosos."""
@@ -321,22 +367,41 @@ def convert_tap(cfg, path, machine='vic20'):
     """Converteix un .tap a .d64 amb DIMConsole i retorna la ruta del .d64."""
     dim_machine = {'vic20': 'vic20', 'c64': 'c64', 'plus4': 'c16'}.get(machine)
     if dim_machine is None:
-        raise ValueError('DIMConsole no converteix cintes de ' + machine)
+        raise ValueError(t('e_dim_machine', machine))
     if not cfg.get('dimconsole') or not os.path.isfile(cfg['dimconsole']):
-        raise ValueError('Cal la ruta de DIMConsole (Setup) per convertir cintes .tap.')
+        raise ValueError(t('e_dim_path'))
     os.makedirs(TMP_DIR, exist_ok=True)
     d64 = os.path.join(TMP_DIR, os.path.splitext(os.path.basename(path))[0] + '.d64')
     r = subprocess.run([cfg['dimconsole'], 'convert', path, d64, '--machine', dim_machine, '--force'],
                        capture_output=True, text=True)
     if r.returncode != 0 or not os.path.isfile(d64):
-        raise ValueError('DIMConsole no ha pogut convertir la cinta: ' + (r.stderr or r.stdout).strip())
+        raise ValueError(t('e_dim_fail', (r.stderr or r.stdout).strip()))
     return d64
 
+def convert_sound(cfg, path, machine='vic20'):
+    """Cinta en so (.wav, .flac, .xz): DIMConsole la converteix a .t64 i en retorna la ruta."""
+    dim_machine = {'vic20': 'vic20', 'c64': 'c64', 'plus4': 'c16'}.get(machine)
+    if dim_machine is None:
+        raise ValueError(t('e_dim_machine', machine))
+    if not cfg.get('dimconsole') or not os.path.isfile(cfg['dimconsole']):
+        raise ValueError(t('e_dim_path'))
+    os.makedirs(TMP_DIR, exist_ok=True)
+    stem = SOUND_RE.sub('', os.path.basename(path))
+    t64 = os.path.join(TMP_DIR, stem + '.t64')
+    r = subprocess.run([cfg['dimconsole'], 'convert', path, t64, '--machine', dim_machine, '--force'],
+                       capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.isfile(t64):
+        raise ValueError(t('e_dim_fail', (r.stderr or r.stdout).strip()))
+    return t64
+
 def open_image(cfg, path, machine='vic20'):
-    """Retorna (imatge, programes funcionals) d'un .d64, .t64 o .tap."""
+    """Retorna (imatge, programes funcionals) d'un .d64, .t64, .tap o una cinta en so."""
     ext = os.path.splitext(path)[1].lower()
     image = path
-    if ext == '.tap':
+    if sound_type(path):
+        image = convert_sound(cfg, path, machine)
+        ext = '.t64'
+    elif ext == '.tap':
         image = convert_tap(cfg, path, machine)
         ext = '.d64'
     if ext == '.d64':
@@ -344,17 +409,19 @@ def open_image(cfg, path, machine='vic20'):
     elif ext == '.t64':
         progs = t64_programs(image)
     else:
-        raise ValueError('Format no suportat per llistar programes: ' + ext)
+        raise ValueError(t('e_format', ext))
     return image, functional(progs)
 
-MEM_CHOICES = [('auto', 'Automàtica'),
-               ('none', 'Sense expansió · cap bloc · $1000–$1FFF'),
-               ('3k', '3 K · bloc 0 · $0400–$0FFF'),
-               ('8k', '8 K · bloc 1 · $2000–$3FFF'),
-               ('16k', '16 K · blocs 1–2 · $2000–$5FFF'),
-               ('24k', '24 K · blocs 1–3 · $2000–$7FFF'),
-               ('5', '8 K · bloc 5 · $A000–$BFFF'),
-               ('all', 'Completa · blocs 0,1,2,3,5 · $0400–$7FFF i $A000–$BFFF')]
+IMAGE_TYPES = ('d64', 't64', 'tap', 'wav', 'flac')
+
+MEM_CHOICES = [('auto', t('machine_auto')),
+               ('none', t('mem_none')),
+               ('3k', t('mem_3k')),
+               ('8k', t('mem_8k')),
+               ('16k', t('mem_16k')),
+               ('24k', t('mem_24k')),
+               ('5', t('mem_5')),
+               ('all', t('mem_all'))]
 MEM_ARGS = {k: ['-memory', k] for k in ('none', '3k', '8k', '16k', '24k', 'all', '5')}
 
 def required_memory(load, size):
@@ -379,7 +446,31 @@ def required_memory(load, size):
 def mem_key(src, entry):
     return os.path.basename(src) + '|' + entry['name']
 
-def launch_program(cfg, image, entry, src, mem=None, machine=None):
+def z64k_cmd(cfg, prg_path, machine, mem, load, size):
+    """Ordre de Z64K: java -jar Z64K.jar <vic20|c64> [-memory <mem> | -full] <fitxer.prg>.
+    El bloc 5 ($A000) s'obte amb -memory all. El C64 no te opcions de memoria."""
+    if not cfg.get('z64k_jar') or not os.path.isfile(cfg['z64k_jar']):
+        raise ValueError(t('e_z64k_jar'))
+    head = [cfg.get('java') or 'java', '-jar', cfg['z64k_jar'], machine]
+    if machine == 'c64':
+        return head + [prg_path]
+    if mem in (None, 'auto'):
+        mem = required_memory(load, size)
+    if mem == '5':
+        return head + ['-memory', 'all', prg_path]
+    return head + ['-memory', mem, prg_path]
+
+def write_prg(entry):
+    """Desa un programa d'un disc o cinta com a .prg (amb la capcalera de carrega) per a Z64K."""
+    d = os.path.join(TMP_DIR, 'prg')
+    os.makedirs(d, exist_ok=True)
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', entry['name'].strip()).strip('_') or 'programa'
+    out = os.path.join(d, name + '.prg')
+    with open(out, 'wb') as f:
+        f.write(entry['prg'])
+    return out
+
+def launch_program(cfg, image, entry, src, mem=None, machine=None, emu=None):
     """Ordre de VICE per executar un programa triat.
     mem: 'auto', 'none', '3k', '8k' o '5' (nomes VIC-20). machine: 'auto', 'vic20', 'c64', 'plus4' o 'pet'.
     Si mem o machine son None, s'usa el valor recordat per a aquest programa (o l'automatic)."""
@@ -390,9 +481,15 @@ def launch_program(cfg, image, entry, src, mem=None, machine=None):
         machine = cfg.get('maquina', {}).get(key, 'auto')
     if machine == 'auto':
         machine = auto_machine(entry['load'])
+    if emu is None:
+        emu = cfg.get('emulador', {}).get(key, cfg.get('emulador_defecte', 'vice'))
+    # Els emuladors executen sempre un .prg: un .prg es passa tal qual; un .d64, .t64 o .tap
+    # s'extreu el programa triat i es passa com a .prg (sense muntar imatges ni -autostart d'imatge)
+    prg_file = src if os.path.splitext(src)[1].lower() == '.prg' else write_prg(entry)
+    if emu == 'z64k' and machine in Z64K_MACHINES:
+        return z64k_cmd(cfg, prg_file, machine, mem, entry['load'], entry['size'])
     if machine != 'vic20':
-        target = image if entry.get('first') else image + ':' + entry['name']
-        return [cfg[EMU_KEYS[machine]], '-autostart', target]
+        return [cfg[EMU_KEYS[machine]], '-autostart', prg_file]
     exe = cfg['vice_vic20']
     prg = entry['prg']
     cart = len(prg) == 8194 and prg[0:2] == b'\x00\xa0'
@@ -405,6 +502,4 @@ def launch_program(cfg, image, entry, src, mem=None, machine=None):
     if mem == 'auto':
         mem = required_memory(entry['load'], entry['size'])
     extra = MEM_ARGS[mem]
-    # El primer programa de la imatge es carrega sol (VICE el troba sense nom)
-    target = image if entry.get('first') else image + ':' + entry['name']
-    return [exe] + extra + ['-autostart', target]
+    return [exe] + extra + ['-autostart', prg_file]

@@ -1,13 +1,40 @@
-PRG Starter per a VICE i Z64K (v0.40)
+PRG Starter per a VICE i Z64K (v0.68)
 
 Requisits: Python 3 amb tkinter (Windows, macOS i Linux).
 Executar:  python3 prg_starter.py
 
 Primer us: el programa busca xvic i x64sc al sistema i desa les rutes trobades.
 Si no les troba, prem Setup i usa Cerca... (navegador de carpetes) o Busca.
-Les rutes es guarden i no cal tornar-les a indicar. Java i z64k.jar cal indicar-los a Setup.jar.
+Les rutes es guarden i no cal tornar-les a indicar. Java i Z64K.jar es indiquen a Setup (Z64K.jar es busca a /Applications/Z64K al Mac).
 Obrir un fitxer mostra adreca de carrega, mida i memoria necessaria.
-Executa amb VICE (xvic per a VIC-20, x64sc per a C64) o amb Z64K.
+Executa amb VICE (xvic per a VIC-20, x64sc per a C64) o amb Z64K (nomes VIC-20).
+Triar l'emulador: barra principal (per defecte) o a la llista de programes (per programa, si es recorda).
+
+v0.63: Detecció de BASIC mes estricta (es recorre la cadena de linies): un codi maquina que comenca amb un JMP no es confon amb BASIC, i surt l'avis.
+v0.62: Ajuda ampliada (emulador, memòria, codi màquina, Setup) i versió visible a la finestra.
+v0.61: Sense avis de reset per als cartutxos de $A000 (VICE no el necessita; Z64K fa Alt+R automatic). L'avis nomes es mostra per al codi maquina a altres adreces.
+v0.60: Cintes en so (.wav, .flac, .wav.xz, .flac.xz): DIMConsole les passa a .t64 i es tracten com una imatge.
+v0.59: VICE (i Z64K) executen sempre un .prg: els .d64, .t64 i .tap s'extreuen el programa triat, sense muntar la imatge ni -autostart d'imatge.
+v0.58: Un .prg executat des del menu principal (Executa) calcula la memoria com la llista (abans no hi posava -memory i un BASIC a $1201 no cabia).
+v0.57: Z64K: els .d64 i .t64 s'extreuen sempre a un .prg (encara que tinguin un sol programa), sense -8.
+v0.55: Corregida la signatura de cartutx (41 30 C3 C2 CD, "A0CBM"); abans no es trobava i no es calculava el SYS.
+v0.54: Textos de Setup: tecla de reset amb modificador.
+v0.53: Setup: la tecla de reset es pot capturar prement-la i el modificador es tria (Alt/AltGr, Ctrl, Cmd o Shift). Per defecte Alt+R.
+v0.52: Setup permet canviar la tecla de reset (amb Alt, per defecte R) i els segons d'espera (per defecte 5).
+v0.51: Al Mac, amb Z64K i un programa de codi maquina a $A000, s'envia Alt+R (soft reset) amb AppleScript. Cal donar permis d'accessibilitat a Terminal o al launcher. Si falla, surt l'avis.
+v0.50: Sense signatura de cartutx, l'avis mostra els bytes 2 a 9 i el vector.
+v0.49: L'avis de codi maquina diu Arxiu > Reset > Soft.
+v0.48: L'avis de codi maquina mostra el SYS: a $A000 el treu del vector del cartutx (amb comprovacio de signatura); per a la resta, l'adreca de carrega com a suggeriment.
+v0.47: Avis (finestra) per als programes de codi maquina: cal reset o SYS, RUN no els arrenca.
+v0.46: Z64K amb bloc 5 usa -memory all (la opcio -full no funcionava).
+v0.45: Els llancadors tornen a la carpeta arrel, al costat de prg_starter.py.
+v0.43: Z64K per a VIC-20 i C64 (no C16/Plus4 ni PET, que van a VICE).
+  - VIC-20: java -jar Z64K.jar vic20 -memory <mem> <fitxer.prg>. Bloc 5 ($A000): -memory all (comprovat al Mac).
+  - C64: java -jar Z64K.jar c64 <fitxer.prg>.
+  - Els .prg es passen directament; els programes de discs i cintes s'extreuen a un .prg temporal.
+  - La memoria es calcula com per a VICE.
+  - Per a .tap es fa servir DIMConsole com amb VICE. Per a C64 sempre es fa servir VICE.
+  - Pendent de provar al Mac amb el Z64K.jar real.
 
 Notes:
 - Les opcions de VICE (-memory 3k, -memory 8k, -memory 5) s'han de verificar a la versio de VICE que facis servir: xvic -help. Segons 'xvic -help', -memory accepta els blocs 0/1/2/3/5 o les adreces 04/20/40/60/a0.
@@ -48,3 +75,4 @@ Notes:
 - v0.38: en obrir un .d64, .t64 o .tap amb un sol programa, la llista s'obre i l'emulador s'executa directament. Amb mes d'un programa, la llista s'obre i espera la tria.
 - v0.39: els PRG s'executen en obrir-los i mostren la llista (maquina i memoria, Executa, Mostra l'ordre), com les imatges. La llista i la finestra de l'ordre ja no bloquegen la resta de finestres: es pot fer clic fora.
 - v0.40: correccio d'arrencada: el boto "Ordre..." cridava un metode que faltava i el programa no obria (AttributeError) a Mac.
+- v0.41: la llista de programes es queda oberta en tornar a carregar amb una altra memoria (ja no es perd el focus ni desapareix a macOS). Inclou la interficie en angles (i18n.py), es tria a Setup.
