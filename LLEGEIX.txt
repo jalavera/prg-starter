@@ -1,4 +1,4 @@
-PRG Starter per a VICE i Z64K (v0.68)
+PRG Starter per a VICE i Z64K (v0.75)
 
 Requisits: Python 3 amb tkinter (Windows, macOS i Linux).
 Executar:  python3 prg_starter.py

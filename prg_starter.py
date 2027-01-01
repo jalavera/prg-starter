@@ -2,8 +2,9 @@
 import os, shlex, subprocess, platform, sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-VERSION = '0.68'
+VERSION = '0.75'
 from i18n import t
+from desmuntatge import candidats_sys
 from core import IMAGE_TYPES, Z64K_MACHINES, analyse, load_config, save_config, build, default_config, autodetect, find_program, open_image, launch_program, MEM_CHOICES, MACHINE_CHOICES, EMU_KEYS, EMULATORS, mem_key, auto_machine, required_memory, looks_basic
 
 HOME = os.path.join(os.path.expanduser('~'), '.prg_starter')
@@ -12,20 +13,16 @@ CFG = os.path.join(HOME, 'config.json')
 
 def note_text(entry):
     """Avis per a tots els programes de codi maquina (no BASIC): RUN no els arrenca.
-    Proposa una accio; el SYS es suggeriment (als cartutxos de $A000 surt del vector d'arrencada
-    en fred, si hi ha la signatura A0CBM als bytes 6..10 del .prg)."""
+    Proposa l'accio de reset soft o una llista de SYS suggerits (no garantits)."""
     if entry.get('basic'):
         return None
     prg = entry.get('prg', b'')
     load = entry.get('load', 0)
-    if load >= 0xA000 and len(prg) >= 11 and prg[6:11] == b'\x41\x30\xc3\xc2\xcd':
-        sys_addr = prg[2] | (prg[3] << 8)
-        return t('note_mc_cart', load, sys_addr)
-    if load >= 0xA000:
-        return t('note_mc_cart_nosys', load)
-    if load:
-        return t('note_mc_sys', load, load)
-    return t('note_mc')
+    cands = candidats_sys(prg)
+    if not cands:
+        return t('note_mc')
+    llista = ', '.join('SYS %d ($%04X)' % (a, a) for a, _ in cands)
+    return t('note_mc_cands', load, llista)
 
 
 class App:

@@ -446,6 +446,33 @@ def required_memory(load, size):
 def mem_key(src, entry):
     return os.path.basename(src) + '|' + entry['name']
 
+def prg_to_crt(prg, out):
+    """Escriu un cartutx CRT del VIC-20 de 8 K a $A000 a partir d'un .prg de cartutx.
+    Capcalera de 64 bytes ('VIC20 CARTRIDGE'), tipus 0 (cartutx normal), EXROM=0, GAME=1,
+    i un paquet CHIP amb les dades a l'adreca $A000."""
+    body = prg[2:2 + 0x2000]
+    if len(body) < 0x2000:
+        body = body + bytes(0x2000 - len(body))
+    head = bytearray(64)
+    head[0:16] = b'VIC20 CARTRIDGE '   # signatura que espera el VIC-20 (VICE la comprova)
+    head[16:20] = (0x40).to_bytes(4, 'big')
+    head[20:22] = b'\x01\x00'
+    head[22:24] = b'\x00\x00'
+    head[24] = 0      # EXROM
+    head[25] = 1      # GAME
+    name = b'PRG Starter'
+    head[32:32 + len(name)] = name
+    chip = bytearray(b'CHIP')
+    chip += (0x10 + 0x2000).to_bytes(4, 'big')
+    chip += (0).to_bytes(2, 'big')          # tipus: ROM
+    chip += (0).to_bytes(2, 'big')          # banc 0
+    chip += (0xA000).to_bytes(2, 'big')     # adreca de carrega
+    chip += (0x2000).to_bytes(2, 'big')     # mida de la imatge
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, 'wb') as f:
+        f.write(bytes(head) + bytes(chip) + body)
+    return out
+
 def z64k_cmd(cfg, prg_path, machine, mem, load, size):
     """Ordre de Z64K: java -jar Z64K.jar <vic20|c64> [-memory <mem> | -full] <fitxer.prg>.
     El bloc 5 ($A000) s'obte amb -memory all. El C64 no te opcions de memoria."""
@@ -493,7 +520,7 @@ def launch_program(cfg, image, entry, src, mem=None, machine=None, emu=None):
     exe = cfg['vice_vic20']
     prg = entry['prg']
     cart = len(prg) == 8194 and prg[0:2] == b'\x00\xa0'
-    if cart and mem in ('auto', '5'):
+    if cart and mem in ('auto', '5', 'all'):
         os.makedirs(TMP_DIR, exist_ok=True)
         out = os.path.join(TMP_DIR, 'a000.prg')
         with open(out, 'wb') as f:
